@@ -41,6 +41,9 @@ def _proxy_settings(raw: str) -> dict | None:
     """lit_fetch 传进来的代理 → Playwright 的 proxy 参数。None = 不传（浏览器按系统默认）。
 
     Playwright 的 server 要带 scheme 和端口（Chromium 不替我们猜默认端口）；用户名密码单独给。
+    `socks5h://` 要映射成 `socks5://`：Chromium 不认 socks5h。远程解析这件事浏览器侧本来就成立——
+    给 socks5 代理且没给 socksProxyPort 时，Playwright 会加 `--host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE <proxy>"`，
+    等于强制把域名交给代理解析。
     """
     if not raw:
         return None
@@ -48,7 +51,8 @@ def _proxy_settings(raw: str) -> dict | None:
     u = urlsplit(p)
     if not u.hostname or not u.port:
         raise ValueError(f"代理地址要写成 scheme://host:port：{raw!r}")
-    settings: dict = {"server": f"{u.scheme}://{u.hostname}:{u.port}"}
+    scheme = "socks5" if u.scheme == "socks5h" else u.scheme
+    settings: dict = {"server": f"{scheme}://{u.hostname}:{u.port}"}
     if u.username:
         settings["username"] = unquote(u.username)
     if u.password:

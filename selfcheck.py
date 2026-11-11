@@ -297,6 +297,7 @@ def run() -> int:
     assert lf._proxy_url("") == ""
     assert lf._proxy_url("127.0.0.1:7890") == "http://127.0.0.1:7890"
     assert lf._proxy_url("socks5://127.0.0.1:1080") == "socks5://127.0.0.1:1080"
+    assert lf._proxy_url("socks5h://127.0.0.1:1080") == "socks5h://127.0.0.1:1080"   # 远程解析写法要原样保留
     try:
         lf._proxy_url("ftp://x:1")
     except ValueError:
@@ -318,6 +319,10 @@ def run() -> int:
         lf._PROXY_FORCE = False
         lf._ACTIVE_PROXY_ALL = True
         assert lf._proxies() == {"http": "http://127.0.0.1:7890", "https": "http://127.0.0.1:7890"}
+        lf._ACTIVE_PROXY = "socks5h://127.0.0.1:1080"
+        assert lf._proxies() == {"http": "socks5h://127.0.0.1:1080",
+                                 "https": "socks5h://127.0.0.1:1080"}, \
+            "socks5h 必须原样交给 requests —— 改写成 socks5 就变回本机解析、拿到 fake-ip"
         lf._ACTIVE_PROXY = ""
         assert lf._proxies() == {}, "没配代理时必须返回空 dict（保持 requests 默认）"
     finally:
@@ -332,9 +337,13 @@ def run() -> int:
 
     assert lf._proxy_display("http://u:p@127.0.0.1:7890") == "http://***@127.0.0.1:7890"
     assert lf._socks_needs_pysocks("http://127.0.0.1:7890") is False
+    assert lf._socks_needs_pysocks("socks5h://127.0.0.1:1080") is False
     assert browser._proxy_settings("") is None
     assert browser._proxy_settings("127.0.0.1:7890") == {"server": "http://127.0.0.1:7890"}
     assert browser._proxy_settings("socks5://u:p@127.0.0.1:1080") == {
+        "server": "socks5://127.0.0.1:1080", "username": "u", "password": "p"}
+    # Chromium 不认 socks5h：浏览器那层映射回 socks5（远程解析由 host-resolver-rules 保证）
+    assert browser._proxy_settings("socks5h://u:p@127.0.0.1:1080") == {
         "server": "socks5://127.0.0.1:1080", "username": "u", "password": "p"}
     try:
         browser._proxy_settings("http://127.0.0.1")      # 没端口 → Chromium 不会替我们猜
@@ -345,7 +354,7 @@ def run() -> int:
 
     print("selfcheck OK：标识符 11 例 / 坏输入 3 例 / MDPI 2 例 / EPMC 3 例 / 退出码 4 例 / "
           "标题归一 2 例 / 直链判定 10 例 / bioRxiv 特例 4 例 / 下载取件 3 例 / "
-          "出版商直链 5 例 / location 排序 6 例 / layer2 门槛 8 例 / Cell Press PII 6 例 / paywall 开关 11 例 / 两层开关 4 例 / 版本分层 3 例 / 代理 20 例")
+          "出版商直链 5 例 / location 排序 6 例 / layer2 门槛 8 例 / Cell Press PII 6 例 / paywall 开关 11 例 / 两层开关 4 例 / 版本分层 3 例 / 代理 24 例")
     return 0
 
 

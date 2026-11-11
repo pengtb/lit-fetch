@@ -93,6 +93,11 @@ layer2 用系统已装的 Edge（`channel=msedge`），不下载浏览器构建�
   layer2 只在 `_ACTIVE_PROXY_ALL or paywall_case` 时把 proxy 传给 Playwright。
 - socks：requests 需要 PySocks（`requirements.txt` 已带）；没装时默认范围下 layer1 探测降级直连、
   `--proxy-all` 直接报用法错误。浏览器那层 Chromium 原生支持 socks5。
+- **socks5 与 socks5h 的区别只在 requests**：urllib3 的 SOCKSProxyManager 对 `socks5://` 设 rdns=False
+  （本机解析），`socks5h://` 设 rdns=True（代理解析）。宿主跑 fake-ip 透明代理时本机解析拿到 `28.0.x`，
+  假地址交给代理必超时——实测同一篇 arXiv PDF：`socks5` ConnectTimeout 25s，`socks5h` 200 / 22s。
+  所以文档只推荐 `socks5h://`；`browser._proxy_settings()` 会把它映射回 `socks5://` 给 Chromium
+  （Playwright 对 socks5 代理自动加 `--host-resolver-rules="MAP * ~NOTFOUND"`，等效远程解析）。
 - client 侧不要把密码写进日志：envelope 里的 `proxy` 走 `_proxy_display()` 脱敏成 `***@host`。
 
 ## 校验与契约

@@ -14,7 +14,8 @@
 - **layer2（真浏览器）**：用系统已装的 Edge（`channel=msedge`，不下载浏览器构建），处理
   Cloudflare 挑战、跳转壳、带 token 的终址、只认导航的 PDF 端点、以及「让浏览器把 PDF 当下载交出来」。
 - **内容校验**：`%PDF` magic + 体积下限；给了 `--title` 再算标题命中率（前 6 页），文件名对不上就拒收。
-- **代理**：`http://` / `https://` / `socks5://`。默认只让「付费刊那次探测」走，`--proxy-all` 才整条链路走。
+- **代理**：`http://` / `https://` / `socks4://` / `socks5://` / `socks5h://`。默认只让「付费刊那次探测」走，`--proxy-all` 才整条链路走。
+  给 socks 时优先写 `socks5h://`：`socks5://` 是**本机解析**，宿主跑着 fake-ip 透明代理时会把 `28.0.x` 假地址交给代理，必然超时；`socks5h://` 由代理侧解析才能拨通。浏览器那层不认 `socks5h`，lit-fetch 会自动映射成 `socks5`（Playwright 会给它加 `--host-resolver-rules`，等效远程解析）。
 - **稳定契约**：`--json` 输出一行 envelope，诊断全在 stderr；退出码 `0/1/2/7`；另有 stdio
   JSON-RPC 供插件调用。
 
@@ -60,7 +61,7 @@ python lit_fetch.py --selfcheck    # 离线自检
 
 ```bash
 python lit_fetch.py <id> out.pdf --proxy http://127.0.0.1:7890
-python lit_fetch.py <id> out.pdf --proxy socks5://127.0.0.1:1080
+python lit_fetch.py <id> out.pdf --proxy socks5h://127.0.0.1:1080
 python lit_fetch.py <id> out.pdf --proxy http://127.0.0.1:7890 --proxy-all
 ```
 

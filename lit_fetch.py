@@ -78,9 +78,15 @@ _PROXY_FORCE = False                # fetch 内部临时开（付费刊探测那
 
 
 def _proxy_url(raw: str = "") -> str:
-    """规范化代理地址：没写 scheme 的补 http://；只认 http/https/socks4/socks5。空 = 不用代理。
+    """规范化代理地址：没写 scheme 的补 http://；只认 http/https/socks4/socks5/socks5h。空 = 不用代理。
 
     端口必须写：layer2 的 Chromium 不会替我们猜默认端口，早点拒绝比到浏览器那层才炸好。
+
+    `socks5` 与 `socks5h` 的区别只在 requests（urllib3 的 SOCKSProxyManager）：
+    `socks5` 是**本机**解析（rdns=False），`socks5h` 把域名交给代理解析（rdns=True）。
+    宿主跑着 fake-ip 透明代理时，本机解析拿到的是 28.0.x 假地址，交给代理解析才拨得通——
+    所以给 socks 代理时优先写 `socks5h://`。Chromium 不认 socks5h，那一层由
+    `browser._proxy_settings()` 映射回 socks5（Playwright 会自己加 host-resolver-rules 强制远程解析）。
     """
     p = (raw or "").strip()
     if not p:
@@ -88,8 +94,8 @@ def _proxy_url(raw: str = "") -> str:
     if "://" not in p:
         p = "http://" + p
     scheme = p.split("://", 1)[0].lower()
-    if scheme not in ("http", "https", "socks4", "socks5"):
-        raise ValueError(f"代理协议只认 http/https/socks4/socks5，收到 {scheme!r}")
+    if scheme not in ("http", "https", "socks4", "socks5", "socks5h"):
+        raise ValueError(f"代理协议只认 http/https/socks4/socks5/socks5h，收到 {scheme!r}")
     try:
         u = urlsplit(p)
         ok = bool(u.hostname and u.port)
@@ -124,8 +130,11 @@ def _proxy_display(raw: str = "") -> str:
 
 
 def _socks_needs_pysocks(p: str) -> bool:
-    """requests 走 socks 要有 PySocks；没装就早点说清楚，别让它静默空手。"""
-    return p.startswith(("socks4://", "socks5://")) and importlib.util.find_spec("socks") is None
+    """requests 走 socks 要有 PySocks；没装就早点说清楚，别让它静默空手。
+
+    `socks5h`（远程解析）和 `socks5` 一样都走 urllib3 的 SOCKSProxyManager，同样需要 PySocks。
+    """
+    return p.startswith(("socks4://", "socks5://", "socks5h://")) and importlib.util.find_spec("socks") is None
 
 
 def _env_flag(name: str, default: bool = True) -> bool:

@@ -13,7 +13,8 @@
   PubMed free 标记、出版商直链、落地页 `citation_pdf_url`、MDPI CDN、bioRxiv/medRxiv 直链。
 - **layer2（真浏览器）**：用系统已装的 Edge（`channel=msedge`，不下载浏览器构建），处理
   Cloudflare 挑战、跳转壳、带 token 的终址、只认导航的 PDF 端点、以及「让浏览器把 PDF 当下载交出来」。
-- **内容校验**：`%PDF` magic + 体积下限；给了 `--title` 再算标题命中率（前 6 页），文件名对不上就拒收。
+- **内容校验**：默认只检查 `%PDF` 文件头和体积下限。给了 `--title` 才在 PDF 前 6 页逐页查找标题词，单页最高命中率低于 85% 就拒收（`title_absent`），不看文件名。
+  只识别英文字母和数字组成的词。纯中文标题会返回 `no_text`，无法读取 PDF 时返回 `unreadable`；两者都不代表标题匹配，也不会触发拒收。
 - **代理**：`http://` / `https://` / `socks4://` / `socks5://` / `socks5h://`。默认只让「付费刊那次探测」走，`--proxy-all` 才整条链路走。
   给 socks 时优先写 `socks5h://`：`socks5://` 是**本机解析**，宿主跑着 fake-ip 透明代理时会把 `28.0.x` 假地址交给代理，必然超时；`socks5h://` 由代理侧解析才能拨通。浏览器那层不认 `socks5h`，lit-fetch 会自动映射成 `socks5`（Playwright 会给它加 `--host-resolver-rules`，等效远程解析）。
 - **稳定契约**：`--json` 输出一行 envelope，诊断全在 stderr；退出码 `0/1/2/7`；另有 stdio
@@ -38,7 +39,7 @@ uv pip install --python .venv/Scripts/python.exe -r requirements.txt
 python lit_fetch.py 2610.04475 out/a.pdf                    # arXiv
 python lit_fetch.py 10.1038/s41586-020-2649-2 out/b.pdf     # DOI
 python lit_fetch.py 10.1101/2025.05.31.656838 out/c.pdf --no-browser   # 只走 layer1
-python lit_fetch.py arXiv:2610.04475 out/a.pdf --title "文章标题" --email you@x.edu
+python lit_fetch.py arXiv:2610.04475 out/a.pdf --title "<替换为论文的英文原题>" --email you@x.edu
 python lit_fetch.py 10.1186/s12984-023-01168-x out/d.pdf --proxy http://127.0.0.1:7890
 python lit_fetch.py rpc            # stdio JSON-RPC 2.0（给 Zotero 插件用）
 python lit_fetch.py --selfcheck    # 离线自检
@@ -94,7 +95,8 @@ free_at_publisher · is_oa · oa_status · paywall · paywalled · proxy · prox
 layer1 · layer2 · elapsed_s
 ```
 
-退出码：`0` 拿到 PDF · `1` 用法错 · `2` 所有路线空手 · `7` 被 bot 墙挡住（不是论文的问题）。
+`fetch` 的退出码：`0` 拿到 PDF · `1` 输入或配置错误 · `2` 未拿到 PDF 且没有阻断记录 · `7` 未拿到 PDF 且 `blocked_by` 非空。
+遇到 `7` 先看 `blocked_by[].kind`，例如 `profile_busy` 表示浏览器配置目录被占用，不是站点拦截。`paywalled` 单独报告付费墙判定。
 
 RPC（一行一个 JSON，stdout 只出协议帧）：
 
@@ -104,8 +106,9 @@ RPC（一行一个 JSON，stdout 只出协议帧）：
 ← {"jsonrpc":"2.0","id":1,"result":{...envelope..., "exit_code":0}}
 ```
 
-方法：`ping` · `fetch` · `shutdown`。`fetch` 可选参数：`identifier` · `out` · `title` · `email` ·
-`engine` · `layer1` · `layer2`（老名字 `allow_browser`）· `paywall` · `proxy` · `proxy_all`。
+方法：`ping` · `fetch` · `shutdown`。`fetch` 的 `params` 必须包含文献标识符，推荐用 `identifier`，也接受 `id`、`doi` 或 `arxiv`。缺少标识符时返回 JSON-RPC 错误 `-32602`。最外层的 `id` 是请求编号，不能替代文献标识符。
+
+可选参数：`out` · `title` · `email` · `engine` · `layer1` · `layer2`（老名字 `allow_browser`）· `paywall` · `proxy` · `proxy_all`。要保存 PDF，请用 `out` 指定文件路径。
 
 ## 致谢
 

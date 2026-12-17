@@ -9,7 +9,7 @@
   「非 OA 或判断不了 OA」的文献，用出版商自己的正文页试一次（`paywall` 开关）。
 - 代理默认只作用于「付费刊那次探测」（含**判断不了 OA** 的情况），确定 OA 的路线保持直连；
   `--proxy-all` 才是整条链路全走。
-- 拿不到就报「付费墙」（exit 2）或「被墙」（exit 7），不要用「通常/应该」糊过去。
+- 拿不到时按 `paywalled`、`blocked_by[].kind` 和 `error` 报告原因，不要只凭退出码判断是付费墙还是站点拦截。
 
 ## 文件
 
@@ -21,7 +21,7 @@
     realcheck.py    联网跑已知用例（夹具见 LITFETCH_FIXTURES）
     probe_tabs.py   probe_rpc/浏览器调试用的小脚本
     requirements.txt  依赖（requests[socks] / pymupdf / patchright）
-    PLAN.zh.md      设计计划与调研结论（历史文档，结论已并进本文件）
+    archive/PLAN.zh.md  立项时的设计与调研记录，仅本地保留，不纳入 Git
 
 ## 装与跑
 
@@ -102,10 +102,9 @@ layer2 用系统已装的 Edge（`channel=msedge`），不下载浏览器构建�
 
 ## 校验与契约
 
-- `%PDF` magic + 体积下限；`--title` 时算前 6 页最长连续命中率，≥0.85 判 match，`title_absent` 拒收。
-- envelope 字段与退出码见 README；RPC 的 `fetch` 参数也见 README。RPC 进程常驻，按 `__file__`
-  的 mtime 热重载 `lit_fetch` / `browser`（改代码不用重启 Zotero）。
-- 退出码：`0` 成功 · `1` 用法错 · `2` 全路线空手 · `7` 被 bot 墙挡住。
+- 两层共用 `lit_fetch.title_verdict()`。`_norm()` 转小写后提取 `[a-z0-9]+`；前 6 页逐页统计出现在该页的标题词占比，取最高值，不要求连续或按顺序出现。≥0.85 判 `match`，低于阈值判 `title_absent` 并拒收。标题分词为空时返回 `no_text`，无法读 PDF 时返回 `unreadable`，这两种结果都不触发拒收。
+- RPC `fetch` 必须提供标识符，缺失时返回 `-32602`，不调用 `lit_fetch.fetch()`。参数和返回字段见 README。常驻进程按 `__file__` 的 mtime 热重载 `lit_fetch` / `browser`（改代码不用重启 Zotero）。
+- `exit_code()` 按顺序判断：`ok` → `0`，`error` → `1`，`blocked_by` 非空 → `7`，否则 `2`。`paywalled` 不直接决定退出码。
 
 ## 实测样本（供回归对照）
 
